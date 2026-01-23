@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="referrer" content="no-referrer">
+    <video id="video" autoplay playsinline muted></video>
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Contactless Heart Rate Monitor - rPPG</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 1200px;
+            width: 100%;
+            padding: 40px;
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        h1 {
+            text-align: center;
+            color: #2d3748;
+            margin-bottom: 10px;
+            font-size: 2rem;
+            font-weight: 700;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #718096;
+            margin-bottom: 30px;
+            font-size: 0.9rem;
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .video-section {
+            position: relative;
+        }
+
+        .video-container {
+            position: relative;
+            background: #000;
+            border-radius: 12px;
+            overflow: hidden;
+            aspect-ratio: 4/3;
+        }
+
+        #videoElement {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: none;
+        }
+
+        #canvasElement {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        .status-badge {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            backdrop-filter: blur(10px);
+            z-index: 10;
+        }
+
+        .status-badge.detecting {
+            background: rgba(16, 185, 129, 0.9);
+        }
+
+        .status-badge.warning {
+            background: rgba(245, 158, 11, 0.9);
+        }
+
+        .status-badge.error {
+            background: rgba(239, 68, 68, 0.9);
+        }
+
+        .metrics-section {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .bpm-display {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            border-radius: 12px;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+        }
+
+        .bpm-label {
+            font-size: 0.9rem;
+            opacity: 0.9;
+            margin-bottom: 10px;
+            font-weight: 500;
+        }
+
+        .bpm-value {
+            font-size: 3.5rem;
+            font-weight: 700;
+            line-height: 1;
+            margin-bottom: 5px;
+        }
+
+        .bpm-unit {
+            font-size: 1rem;
+            opacity: 0.9;
+        }
+
+        .waveform-container {
+            background: #f7fafc;
+            border-radius: 12px;
+            padding: 20px;
+            border: 2px solid #e2e8f0;
+        }
+
+        .waveform-label {
+            font-size: 0.85rem;
+            color: #4a5568;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+
+        #waveformCanvas {
+            width: 100%;
+            height: 150px;
+            background: white;
+            border-radius: 8px;
+        }
+
+        .info-cards {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .info-card {
+            background: #f7fafc;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+
+        .info-card-label {
+            font-size: 0.75rem;
+            color: #718096;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            font-weight: 600;
+        }
+
+        .info-card-value {
+            font-size: 1.5rem;
+            color: #2d3748;
+            font-weight: 700;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+        }
+
+        button {
+            padding: 14px 32px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        #startBtn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        #startBtn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.5);
+        }
+
+        #startBtn:disabled {
+            background: #cbd5e0;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        #stopBtn {
+            background: #ef4444;
+            color: white;
+            box-shadow: 0 4px 15px rgba(239, 68, 68, 0.3);
+        }
+
+        #stopBtn:hover {
+            background: #dc2626;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(239, 68, 68, 0.4);
+        }
+
+        #stopBtn:disabled {
+            background: #cbd5e0;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .disclaimer {
+            background: #fef3c7;
+            border: 1px solid #fbbf24;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 20px;
+            text-align: center;
+            font-size: 0.85rem;
+            color: #92400e;
+        }
+
+        @media (max-width: 768px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+
+            .container {
+                padding: 20px;
+            }
+
+            h1 {
+                font-size: 1.5rem;
+            }
+
+            .bpm-value {
+                font-size: 2.5rem;
+            }
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #718096;
+        }
+
+        .spinner {
+            border: 3px solid #e2e8f0;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>❤️ Contactless Heart Rate Monitor</h1>
+        <p class="subtitle">Remote Photoplethysmography (rPPG) Technology</p>
+
+        <div class="main-content">
+            <div class="video-section">
+                <div class="video-container">
+                    <div id="statusBadge" class="status-badge">Initializing...</div>
+                    <video id="videoElement" autoplay playsinline></video>
+                    <canvas id="canvasElement"></canvas>
+                </div>
+            </div>
+
+            <div class="metrics-section">
+                <div class="bpm-display">
+                    <div class="bpm-label">Current Heart Rate</div>
+                    <div class="bpm-value" id="bpmValue">--</div>
+                    <div class="bpm-unit">BPM</div>
+                </div>
+
+                <div class="waveform-container">
+                    <div class="waveform-label">REAL-TIME SIGNAL</div>
+                    <canvas id="waveformCanvas"></canvas>
+                </div>
+
+                <div class="info-cards">
+                    <div class="info-card">
+                        <div class="info-card-label">Status</div>
+                        <div class="info-card-value" id="statusValue">Ready</div>
+                    </div>
+                    <div class="info-card">
+                        <div class="info-card-label">Duration</div>
+                        <div class="info-card-value" id="durationValue">0s</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button id="startBtn">Start Measurement</button>
+            <button id="stopBtn" disabled>Stop</button>
+        </div>
+
+        
+    </div>
+
+    <script>
+        class HeartRateMonitor {
+            constructor() {
+                this.video = document.getElementById('videoElement');
+                this.canvas = document.getElementById('canvasElement');
+                this.ctx = this.canvas.getContext('2d');
+                this.waveformCanvas = document.getElementById('waveformCanvas');
+                this.waveformCtx = this.waveformCanvas.getContext('2d');
+
+                this.isRunning = false;
+                this.faceMesh = null;
+                this.camera = null;
+                this.rgbData = [];
+                this.timestamps = [];
+                this.filteredSignal = [];
+                this.bpmHistory = [];
+                this.currentBPM = 0;
+                this.startTime = 0;
+                this.faceDetected = false;
+                this.foreheadROI = null;
+
+                this.samplingRate = 30;
+                this.windowSize = 450;
+                this.minMeasurementTime = 15;
+
+                this.initializeUI();
+                this.setupWaveformCanvas();
+            }
+
+            initializeUI() {
+                document.getElementById('startBtn').addEventListener('click', () => this.start());
+                document.getElementById('stopBtn').addEventListener('click', () => this.stop());
+            }
+
+            setupWaveformCanvas() {
+                const dpr = window.devicePixelRatio || 1;
+                const rect = this.waveformCanvas.getBoundingClientRect();
+                this.waveformCanvas.width = rect.width * dpr;
+                this.waveformCanvas.height = rect.height * dpr;
+                this.waveformCtx.scale(dpr, dpr);
+                this.waveformCanvas.style.width = rect.width + 'px';
+                this.waveformCanvas.style.height = rect.height + 'px';
+            }
+
+            async start() {
+                try {
+                    document.getElementById('startBtn').disabled = true;
+                    this.updateStatus('Initializing camera...', 'warning');
+
+                    await this.initializeCamera();
+                    await this.initializeFaceMesh();
+
+                    this.isRunning = true;
+                    this.startTime = Date.now();
+                    this.rgbData = [];
+                    this.timestamps = [];
+                    this.bpmHistory = [];
+
+                    document.getElementById('stopBtn').disabled = false;
+                    document.getElementById('bpmValue').textContent = '--';
+
+                    this.updateStatus('Ready - Please face the camera', 'warning');
+                    this.updateDuration();
+
+                } catch (error) {
+                    console.error('Failed to start:', error);
+                    this.updateStatus('Failed to start camera', 'error');
+                    document.getElementById('startBtn').disabled = false;
+                }
+            }
+
+            async initializeCamera() {
+    const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+            width: 1280,
+            height: 720,
+            facingMode: "user"
+        },
+        audio: false
+    });
+
+    this.video.srcObject = stream;
+
+    await new Promise(resolve => {
+        this.video.onloadeddata = () => resolve();
+    });
+
+    this.canvas.width = this.video.videoWidth;
+    this.canvas.height = this.video.videoHeight;
+    this.video.style.display = "block";
+}
+
+            
+            async initializeFaceMesh() {
+    this.faceMesh = new FaceMesh({
+        locateFile: file =>
+            `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+    });
+
+    this.faceMesh.setOptions({
+        maxNumFaces: 1,
+        refineLandmarks: true,
+        minDetectionConfidence: 0.5,
+        minTrackingConfidence: 0.5
+    });
+
+    this.faceMesh.onResults(results => this.onFaceMeshResults(results));
+
+    this.camera = new Camera(this.video, {
+        onFrame: async () => {
+            await this.faceMesh.send({ image: this.video });
+        },
+        width: 1280,
+        height: 720
+    });
+
+    this.camera.start();
+}
+
+            onFaceMeshResults(results) {
+                if (!this.isRunning) return;
+
+                this.ctx.save();
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                this.ctx.drawImage(results.image, 0, 0, this.canvas.width, this.canvas.height);
+
+                if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+                    this.faceDetected = true;
+                    const landmarks = results.multiFaceLandmarks[0];
+
+                    const foreheadROI = this.extractForeheadROI(landmarks);
+                    this.foreheadROI = foreheadROI;
+
+                    if (foreheadROI) {
+                        this.drawROI(foreheadROI);
+                        const rgbAvg = this.extractRGBFromROI(results.image, foreheadROI);
+
+                        if (rgbAvg && this.isValidRGB(rgbAvg)) {
+                            this.rgbData.push(rgbAvg);
+                            this.timestamps.push(Date.now());
+
+                            if (this.rgbData.length > this.windowSize) {
+                                this.rgbData.shift();
+                                this.timestamps.shift();
+                            }
+
+                            if (this.rgbData.length >= this.minMeasurementTime * this.samplingRate) {
+                                this.processSignal();
+                            } else {
+                                const timeLeft = Math.ceil(this.minMeasurementTime - (this.rgbData.length / this.samplingRate));
+                                this.updateStatus(`Collecting data... ${timeLeft}s remaining`, 'warning');
+                            }
+                        } else {
+                            this.updateStatus('Lighting too low or unstable', 'warning');
+                        }
+                    }
+                } else {
+                    this.faceDetected = false;
+                    this.updateStatus('Face not detected', 'error');
+                }
+
+                this.ctx.restore();
+            }
+
+            extractForeheadROI(landmarks) {
+                const leftEyebrow = landmarks[70];
+                const rightEyebrow = landmarks[300];
+                const noseBridge = landmarks[168];
+                const leftForehead = landmarks[21];
+                const rightForehead = landmarks[251];
+
+                const centerX = (leftEyebrow.x + rightEyebrow.x) / 2;
+                const centerY = (leftForehead.y + rightForehead.y) / 2;
+                const width = Math.abs(rightEyebrow.x - leftEyebrow.x) * 0.6;
+                const height = Math.abs(noseBridge.y - centerY) * 0.8;
+
+                return {
+                    x: (centerX - width / 2) * this.canvas.width,
+                    y: (centerY - height / 2) * this.canvas.height,
+                    width: width * this.canvas.width,
+                    height: height * this.canvas.height
+                };
+            }
+
+            drawROI(roi) {
+                this.ctx.strokeStyle = '#10b981';
+                this.ctx.lineWidth = 3;
+                this.ctx.strokeRect(roi.x, roi.y, roi.width, roi.height);
+
+                this.ctx.fillStyle = 'rgba(16, 185, 129, 0.1)';
+                this.ctx.fillRect(roi.x, roi.y, roi.width, roi.height);
+            }
+
+            extractRGBFromROI(image, roi) {
+                const tempCanvas = document.createElement('canvas');
+                const tempCtx = tempCanvas.getContext('2d');
+                tempCanvas.width = this.canvas.width;
+                tempCanvas.height = this.canvas.height;
+                tempCtx.drawImage(image, 0, 0, tempCanvas.width, tempCanvas.height);
+
+                const imageData = tempCtx.getImageData(roi.x, roi.y, roi.width, roi.height);
+                const data = imageData.data;
+
+                let r = 0, g = 0, b = 0, count = 0;
+
+                for (let i = 0; i < data.length; i += 4) {
+                    r += data[i];
+                    g += data[i + 1];
+                    b += data[i + 2];
+                    count++;
+                }
+
+                return {
+                    r: r / count,
+                    g: g / count,
+                    b: b / count
+                };
+            }
+
+            isValidRGB(rgb) {
+                return rgb.r > 50 && rgb.g > 50 && rgb.b > 50 &&
+                       rgb.r < 250 && rgb.g < 250 && rgb.b < 250;
+            }
+
+            processSignal() {
+                const greenChannel = this.rgbData.map(rgb => rgb.g);
+
+                const normalized = this.normalize(greenChannel);
+
+                const detrended = this.detrend(normalized);
+
+                const filtered = this.bandpassFilter(detrended, 0.7, 4.0, this.samplingRate);
+
+                this.filteredSignal = filtered;
+
+                this.calculateBPM(filtered);
+
+                this.drawWaveform(filtered);
+            }
+
+            normalize(signal) {
+                const mean = signal.reduce((a, b) => a + b, 0) / signal.length;
+                const std = Math.sqrt(signal.map(x => Math.pow(x - mean, 2)).reduce((a, b) => a + b) / signal.length);
+                return signal.map(x => (x - mean) / (std || 1));
+            }
+
+            detrend(signal) {
+                const n = signal.length;
+                const indices = Array.from({ length: n }, (_, i) => i);
+                const meanX = indices.reduce((a, b) => a + b, 0) / n;
+                const meanY = signal.reduce((a, b) => a + b, 0) / n;
+
+                let num = 0, den = 0;
+                for (let i = 0; i < n; i++) {
+                    num += (indices[i] - meanX) * (signal[i] - meanY);
+                    den += Math.pow(indices[i] - meanX, 2);
+                }
+                const slope = num / den;
+                const intercept = meanY - slope * meanX;
+
+                return signal.map((y, i) => y - (slope * i + intercept));
+            }
+
+            bandpassFilter(signal, lowCut, highCut, fs) {
+                const filteredLow = this.butterworthLowpass(signal, highCut, fs);
+                const filteredBand = this.butterworthHighpass(filteredLow, lowCut, fs);
+                return filteredBand;
+            }
+
+            butterworthLowpass(signal, cutoff, fs) {
+                const RC = 1.0 / (cutoff * 2 * Math.PI);
+                const dt = 1.0 / fs;
+                const alpha = dt / (RC + dt);
+
+                const filtered = [signal[0]];
+                for (let i = 1; i < signal.length; i++) {
+                    filtered[i] = filtered[i - 1] + alpha * (signal[i] - filtered[i - 1]);
+                }
+                return filtered;
+            }
+
+            butterworthHighpass(signal, cutoff, fs) {
+                const RC = 1.0 / (cutoff * 2 * Math.PI);
+                const dt = 1.0 / fs;
+                const alpha = RC / (RC + dt);
+
+                const filtered = [signal[0]];
+                for (let i = 1; i < signal.length; i++) {
+                    filtered[i] = alpha * (filtered[i - 1] + signal[i] - signal[i - 1]);
+                }
+                return filtered;
+            }
+
+            calculateBPM(signal) {
+                if (signal.length < this.samplingRate * 5) return;
+
+                const peaks = this.findPeaks(signal);
+
+                if (peaks.length < 2) return;
+
+                const intervals = [];
+                for (let i = 1; i < peaks.length; i++) {
+                    intervals.push(peaks[i] - peaks[i - 1]);
+                }
+
+                const avgInterval = intervals.reduce((a, b) => a + b, 0) / intervals.length;
+                const bpm = (60 * this.samplingRate) / avgInterval;
+
+                if (bpm >= 40 && bpm <= 180) {
+                    this.bpmHistory.push(bpm);
+                    if (this.bpmHistory.length > 10) {
+                        this.bpmHistory.shift();
+                    }
+
+                    const smoothedBPM = this.bpmHistory.reduce((a, b) => a + b, 0) / this.bpmHistory.length;
+                    this.currentBPM = Math.round(smoothedBPM);
+
+                    document.getElementById('bpmValue').textContent = this.currentBPM;
+                    this.updateStatus('Measuring - Stay still', 'detecting');
+                }
+            }
+
+            findPeaks(signal) {
+                const peaks = [];
+                const threshold = Math.max(...signal) * 0.4;
+
+                for (let i = 1; i < signal.length - 1; i++) {
+                    if (signal[i] > signal[i - 1] &&
+                        signal[i] > signal[i + 1] &&
+                        signal[i] > threshold) {
+                        peaks.push(i);
+                    }
+                }
+
+                const filteredPeaks = [peaks[0]];
+                const minDistance = this.samplingRate * 0.4;
+
+                for (let i = 1; i < peaks.length; i++) {
+                    if (peaks[i] - filteredPeaks[filteredPeaks.length - 1] > minDistance) {
+                        filteredPeaks.push(peaks[i]);
+                    }
+                }
+
+                return filteredPeaks;
+            }
+
+            drawWaveform(signal) {
+                const width = this.waveformCanvas.width / (window.devicePixelRatio || 1);
+                const height = this.waveformCanvas.height / (window.devicePixelRatio || 1);
+
+                this.waveformCtx.clearRect(0, 0, width, height);
+
+                this.waveformCtx.fillStyle = '#f7fafc';
+                this.waveformCtx.fillRect(0, 0, width, height);
+
+                this.waveformCtx.strokeStyle = '#667eea';
+                this.waveformCtx.lineWidth = 2;
+                this.waveformCtx.beginPath();
+
+                const displayPoints = 150;
+                const step = width / displayPoints;
+                const startIdx = Math.max(0, signal.length - displayPoints);
+                const displaySignal = signal.slice(startIdx);
+
+                const max = Math.max(...displaySignal);
+                const min = Math.min(...displaySignal);
+                const range = max - min || 1;
+
+                for (let i = 0; i < displaySignal.length; i++) {
+                    const x = i * step;
+                    const normalized = (displaySignal[i] - min) / range;
+                    const y = height - (normalized * height * 0.8 + height * 0.1);
+
+                    if (i === 0) {
+                        this.waveformCtx.moveTo(x, y);
+                    } else {
+                        this.waveformCtx.lineTo(x, y);
+                    }
+                }
+
+                this.waveformCtx.stroke();
+            }
+
+            updateStatus(message, type = 'warning') {
+                const badge = document.getElementById('statusBadge');
+                badge.textContent = message;
+                badge.className = 'status-badge ' + type;
+
+                const statusValue = document.getElementById('statusValue');
+                statusValue.textContent = type === 'detecting' ? 'Measuring' :
+                                         type === 'error' ? 'No Face' : 'Waiting';
+                statusValue.style.fontSize = statusValue.textContent.length > 8 ? '1.2rem' : '1.5rem';
+            }
+
+            updateDuration() {
+                if (!this.isRunning) return;
+
+                const elapsed = Math.floor((Date.now() - this.startTime) / 1000);
+                document.getElementById('durationValue').textContent = elapsed + 's';
+
+                setTimeout(() => this.updateDuration(), 1000);
+            }
+
+            stop() {
+                this.isRunning = false;
+
+                if (this.camera) {
+                    this.camera.stop();
+                }
+
+                if (this.video.srcObject) {
+                    this.video.srcObject.getTracks().forEach(track => track.stop());
+                }
+
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+                document.getElementById('startBtn').disabled = false;
+                document.getElementById('stopBtn').disabled = true;
+                this.updateStatus('Stopped', 'warning');
+            }
+        }
+
+        const monitor = new HeartRateMonitor();
+    </script>
+</body>
+</html>

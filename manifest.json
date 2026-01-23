@@ -1,0 +1,9 @@
+
+{
+  "name": "rPPG Heart Monitor",
+  "short_name": "rPPG",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#38bdf8"
+}
